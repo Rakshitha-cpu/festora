@@ -4,7 +4,7 @@
 
   const CULTURAL_MAP = [
     {
-      re: /candle|lamp|lantern|torch|lighter|matchstick|flame|spotlight|brass/i,
+      re: /candle|oil lamp|table lamp|lantern|torch|lighter|flame|brass/i,
       title: 'Sacred Diya / Lamp Offering',
       icon: '🪔',
       meaning: 'In Indian heritage, lighting an oil lamp (Diya / Deepam) dispels darkness, invites auspiciousness, and marks the beginning of every sacred ritual.',
@@ -84,20 +84,35 @@
   }
 
   function mapPredictionsToHeritage(preds, curFid) {
+    const topProb = preds[0] ? (preds[0].probability || 0) : 0;
+    if (topProb < 0.22) {
+      return {
+        matched: false,
+        lowConf: true,
+        data: {
+          title: 'Low Confidence / Unclear Scene',
+          icon: '⚠️',
+          meaning: 'The lighting or angle made the object unclear (top confidence ' + Math.round(topProb * 100) + '%). Please use a clear, well-lit photo of a festival object (diya, flower, temple, sweet, or idol).',
+          fests: [curFid]
+        }
+      };
+    }
     for (let i = 0; i < preds.length; i++) {
+      if ((preds[i].probability || 0) < 0.18) continue;
       const lbl = preds[i].className || '';
       for (let j = 0; j < CULTURAL_MAP.length; j++) {
         if (CULTURAL_MAP[j].re.test(lbl)) {
-          return { matched: true, data: CULTURAL_MAP[j] };
+          return { matched: true, lowConf: false, data: CULTURAL_MAP[j] };
         }
       }
     }
     return {
       matched: false,
+      lowConf: false,
       data: {
-        title: 'General Object Detected',
+        title: 'Non-Festival Object Detected',
         icon: '🔍',
-        meaning: 'The MobileNetV2 CNN classified this image as "' + (preds[0] ? preds[0].className : 'an object') + '". To see festival heritage mapping, scan a lamp/candle, flower, temple, elephant, drum, or festive food item.',
+        meaning: 'The CNN identified "' + (preds[0] ? preds[0].className : 'an object') + '". To see festival heritage mapping, scan a clear diya/candle, flower, temple, elephant, drum, or festive food item.',
         fests: [curFid]
       }
     };
@@ -150,7 +165,9 @@
           if (typeof window.saveProgress === 'function') window.saveProgress();
         }
 
-        const barsHtml = preds.map((p, idx) => {
+        const barsHtml = mapped.lowConf
+          ? '<div style="padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;color:#991b1b;font-size:0.84rem;font-weight:700;margin-bottom:8px;">Low confidence (' + Math.round((preds[0] ? preds[0].probability : 0) * 100) + '%) — please try a clearer, well-lit image.</div>'
+          : preds.map((p, idx) => {
           const pct = Math.min(100, Math.max(1, Math.round((p.probability || 0) * 1000) / 10));
           const col = idx === 0 ? '#16a34a' : (idx === 1 ? '#d97706' : '#6366f1');
           return `
