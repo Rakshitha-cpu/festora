@@ -5,6 +5,17 @@
 
   const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js';
 
+  const IDOL_PHOTOS = {
+    ganesh: 'photos/idol_ganesha.jpg?v=1',
+    varamahalakshmi: 'photos/idol_lakshmi.jpg?v=1',
+    gowrihabba: 'photos/idol_lakshmi.jpg?v=1',
+    diwali: 'photos/idol_lakshmi.jpg?v=1',
+    durga: 'photos/idol_durga.jpg?v=1',
+    navratri: 'photos/idol_durga.jpg?v=1',
+    dasara: 'photos/idol_durga.jpg?v=1',
+    shivaratri: 'photos/idol_shiva.jpg?v=1'
+  };
+
   // ---- 61 UNIQUE FESTIVAL HOME ARCHITECTURES & 8 MISSING ITEMS EACH ----
   const ARCH_PRESETS = {
     haveli_courtyard: { roomType: 'Haveli Courtyard', pillars: 'sandstone', arch: 'cusped', roof: 'open_sky', window: 'jharokha' },
@@ -402,7 +413,20 @@
       const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.22, 18), goldMat);
       ped.position.y = 0.11; grp.add(ped);
 
-      if (festId === 'ganesh') {
+      if (!isGhost && IDOL_PHOTOS[festId]) {
+        const backPlate = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.38, 0.08), goldMat);
+        backPlate.position.set(0, 0.92, -0.05);
+        const tex = new THREE.TextureLoader().load(IDOL_PHOTOS[festId]);
+        if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+        const idolPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.04, 1.26),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        idolPlane.position.set(0, 0.92, 0.01);
+        const archTop = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.045, 8, 24, Math.PI), goldMat);
+        archTop.position.set(0, 1.56, 0);
+        grp.add(backPlate, idolPlane, archTop);
+      } else if (festId === 'ganesh') {
         const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 14), matMain); belly.position.y = 0.48;
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 14), matMain); head.position.y = 0.86;
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.035, 0.32, 10), matMain);
@@ -1074,7 +1098,7 @@
       const owned = store.owned.includes(it.id);
       const sel = window._home3dSelected === it.id;
       return `<button type="button" ${placed ? 'disabled' : ''} onclick="window.Home3D._onShopClick('${fid}','${it.id}')" style="text-align:left;padding:10px 12px;border-radius:12px;background:${placed ? '#10b98122' : (sel ? '#f59e0b33' : '#261e16')};border:1.5px solid ${placed ? '#10b981' : (sel ? '#fbbf24' : '#ffffff22')};color:#fff;cursor:${placed ? 'default' : 'pointer'};min-width:170px;flex:1 1 170px;">
-        <div style="font-weight:700;font-size:0.88rem;">${placed ? '✅ ' : (({idol:((window.G$&&window.G$[fid]&&window.G$[fid].e)||'🛕'),lamp:'🪔',rangoli:'🌸',kalash:'🏺',feast:'🍽️',toran:'🌿',lantern:'🏮',pot:'🍲',tree:'🎄',bonfire:'🔥',drum:'🥁',swing:'🎠'})[it.shape]||'✨') + ' '}${it.name}</div>
+        <div style="font-weight:700;font-size:0.88rem;display:flex;align-items:center;gap:6px;">${it.shape === 'idol' && IDOL_PHOTOS[fid] ? `<img src="${IDOL_PHOTOS[fid]}" alt="${it.name}" style="width:28px;height:28px;border-radius:6px;object-fit:cover;border:1px solid #fbbf24;flex-shrink:0;">` : (placed ? '✅ ' : (({idol:((window.G$&&window.G$[fid]&&window.G$[fid].e)||'🛕'),lamp:'🪔',rangoli:'🌸',kalash:'🏺',feast:'🍽️',toran:'🌿',lantern:'🏮',pot:'🍲',tree:'🎄',bonfire:'🔥',drum:'🥁',swing:'🎠'})[it.shape]||'✨') + ' ')}<span>${placed ? '✅ ' + it.name : it.name}</span></div>
         <div style="font-size:0.78rem;color:${placed ? '#34d399' : (owned ? '#86efac' : '#fbbf24')};margin-top:3px;">${placed ? 'Decorated in 3D Home' : (owned ? '✨ Owned · Tap to Decorate 3D Home' : '🪙 ' + it.price + ' coins · Step 1: Buy in Shop')}</div>
       </button>`;
     }).join('');
