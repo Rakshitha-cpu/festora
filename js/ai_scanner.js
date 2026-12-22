@@ -88,15 +88,18 @@
       const lbl = preds[i].className || '';
       for (let j = 0; j < CULTURAL_MAP.length; j++) {
         if (CULTURAL_MAP[j].re.test(lbl)) {
-          return CULTURAL_MAP[j];
+          return { matched: true, data: CULTURAL_MAP[j] };
         }
       }
     }
     return {
-      title: 'Cultural & Everyday Heritage Object',
-      icon: '✨',
-      meaning: 'The CNN detected "' + (preds[0] ? preds[0].className : 'an object') + '". Try scanning a lamp, flower, temple, sweet, or festive photo to see deeper festival connections!',
-      fests: [curFid, 'diwali', 'varamahalakshmi', 'pongal']
+      matched: false,
+      data: {
+        title: 'General Object Detected',
+        icon: '🔍',
+        meaning: 'The MobileNetV2 CNN classified this image as "' + (preds[0] ? preds[0].className : 'an object') + '". To see festival heritage mapping, scan a lamp/candle, flower, temple, elephant, drum, or festive food item.',
+        fests: [curFid]
+      }
     };
   }
 
@@ -104,7 +107,6 @@
     stopCam();
     const fid = window.cur || 'ganesh';
     const fests = Array.isArray(window.FEST) ? window.FEST : (window.G$ ? Object.values(window.G$) : []);
-    const g = (window.G$ && window.G$[fid]) || fests.find(x => x.id === fid) || { id: fid, name: 'Festival', e: '🪔' };
 
     window.S = window.S || {};
     window.S.aiScanned = window.S.aiScanned || false;
@@ -118,17 +120,29 @@
       el.style.borderColor = ok ? '#16a34a' : '#f59e0b';
     }
 
+    function showEmptyResult() {
+      const resBox = document.getElementById('ai-results-box');
+      if (!resBox) return;
+      resBox.innerHTML = `
+        <div style="text-align:center;padding:36px 14px;color:#78350f;">
+          <div style="font-size:2.4rem;">🧠</div>
+          <h3 style="margin:8px 0 4px;color:#451a03;">Awaiting Image Input</h3>
+          <p style="margin:0;font-size:0.86rem;line-height:1.5;">Upload any photo or capture a live frame from your camera. MobileNetV2 will classify the image in real time and display the Top-3 predictions.</p>
+        </div>
+      `;
+    }
+
     async function runClassification(sourceEl) {
       const resBox = document.getElementById('ai-results-box');
       if (!resBox) return;
-      resBox.innerHTML = '<div style="padding:18px;text-align:center;color:#92400e;font-weight:800;">🧠 Running MobileNetV2 CNN inference (224×224 tensor)...</div>';
+      resBox.innerHTML = '<div style="padding:28px;text-align:center;color:#92400e;font-weight:800;">🧠 Processing 224×224 RGB tensor via MobileNetV2 CNN...</div>';
       try {
         const model = await ensureModel();
         setStatus('✅ MobileNetV2 CNN Ready (Edge AI)', true);
         const t0 = performance.now();
         const preds = await model.classify(sourceEl, 3);
         const ms = Math.max(1, Math.round(performance.now() - t0));
-        const match = mapPredictionsToHeritage(preds, fid);
+        const mapped = mapPredictionsToHeritage(preds, fid);
 
         if (!window.S.aiScanned) {
           window.S.aiScanned = true;
@@ -140,8 +154,8 @@
           const pct = Math.min(100, Math.max(1, Math.round((p.probability || 0) * 1000) / 10));
           const col = idx === 0 ? '#16a34a' : (idx === 1 ? '#d97706' : '#6366f1');
           return `
-            <div style="margin-bottom:8px;">
-              <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:800;color:#1c1917;">
+            <div style="margin-bottom:9px;">
+              <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:800;color:#1c1917;">
                 <span>#${idx + 1} ${p.className}</span>
                 <span style="color:${col};">${pct}%</span>
               </div>
@@ -152,7 +166,7 @@
           `;
         }).join('');
 
-        const festChips = match.fests.map(id => {
+        const festChips = mapped.data.fests.map(id => {
           const fObj = (window.G$ && window.G$[id]) || fests.find(x => x.id === id);
           if (!fObj) return '';
           return `<button type="button" onclick="window._aiScan.jump('${fObj.id}')" style="background:#fffbeb;color:#92400e;border:1.5px solid #d97706;border-radius:999px;padding:4px 11px;font-size:0.78rem;font-weight:800;cursor:pointer;">${fObj.e || '🪔'} ${fObj.name} →</button>`;
@@ -160,48 +174,53 @@
 
         resBox.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-            <b style="color:#451a03;font-size:0.95rem;">📊 Top-3 CNN Class Probabilities</b>
+            <b style="color:#451a03;font-size:0.95rem;">📊 Top-3 CNN Predictions</b>
             <span style="background:#eef2ff;color:#3730a3;border:1px solid #818cf8;border-radius:999px;padding:2px 9px;font-size:0.74rem;font-weight:800;">⚡ ${ms} ms inference</span>
           </div>
           ${barsHtml}
-          <div style="margin-top:12px;padding:12px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:14px;">
-            <div style="font-weight:900;color:#7c2d12;font-size:0.96rem;">${match.icon} ${match.title}</div>
-            <p style="margin:5px 0 8px;font-size:0.85rem;line-height:1.5;color:#1c1917;">${match.meaning}</p>
-            <div style="font-size:0.76rem;font-weight:800;color:#92400e;margin-bottom:5px;">Connected Festivals:</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">${festChips}</div>
+          <div style="margin-top:12px;padding:12px;background:#fffbeb;border:1.5px solid ${mapped.matched ? '#f59e0b' : '#d6d3d1'};border-radius:14px;">
+            <div style="font-weight:900;color:#7c2d12;font-size:0.95rem;">${mapped.data.icon} ${mapped.data.title}</div>
+            <p style="margin:5px 0 8px;font-size:0.84rem;line-height:1.5;color:#1c1917;">${mapped.data.meaning}</p>
+            ${mapped.matched ? `<div style="font-size:0.76rem;font-weight:800;color:#92400e;margin-bottom:5px;">Related Festivals:</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${festChips}</div>` : ''}
           </div>
         `;
       } catch (err) {
         setStatus('⚠️ Model Load Failed (Check Internet)', false);
-        resBox.innerHTML = `<div style="padding:14px;color:#991b1b;font-weight:700;">Could not load TensorFlow.js / MobileNetV2. Ensure internet access is active to download the CNN weights (${err.message}).</div>`;
+        resBox.innerHTML = `<div style="padding:14px;color:#991b1b;font-weight:700;">Could not load TensorFlow.js / MobileNetV2 (${err.message}). Check your internet connection and try again.</div>`;
+      }
+    }
+
+    function processFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      stopCam();
+      const vid = document.getElementById('ai-cam-vid');
+      const img = document.getElementById('ai-preview-img');
+      const ph = document.getElementById('ai-empty-ph');
+      const clrBtn = document.getElementById('ai-clear-btn');
+      const capBtn = document.getElementById('ai-cap-btn');
+      const stopBtn = document.getElementById('ai-stopcam-btn');
+      if (vid) vid.style.display = 'none';
+      if (ph) ph.style.display = 'none';
+      if (capBtn) capBtn.style.display = 'none';
+      if (stopBtn) stopBtn.style.display = 'none';
+      if (clrBtn) clrBtn.style.display = 'inline-block';
+      if (img) {
+        img.style.display = 'block';
+        img.onload = () => runClassification(img);
+        img.src = URL.createObjectURL(file);
       }
     }
 
     window._aiScan = {
       onFile: (input) => {
         const file = input.files && input.files[0];
-        if (!file) return;
-        stopCam();
-        const vid = document.getElementById('ai-cam-vid');
-        const img = document.getElementById('ai-preview-img');
-        if (vid) vid.style.display = 'none';
-        if (img) {
-          img.style.display = 'block';
-          img.onload = () => runClassification(img);
-          img.src = URL.createObjectURL(file);
-        }
+        if (file) processFile(file);
+        input.value = '';
       },
-      testSample: (src) => {
-        stopCam();
-        const vid = document.getElementById('ai-cam-vid');
-        const img = document.getElementById('ai-preview-img');
-        if (vid) vid.style.display = 'none';
-        if (img) {
-          img.style.display = 'block';
-          img.crossOrigin = 'anonymous';
-          img.onload = () => runClassification(img);
-          img.src = src;
-        }
+      onDrop: (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) processFile(file);
       },
       startCam: async () => {
         try {
@@ -209,17 +228,34 @@
           camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
           const vid = document.getElementById('ai-cam-vid');
           const img = document.getElementById('ai-preview-img');
+          const ph = document.getElementById('ai-empty-ph');
+          const capBtn = document.getElementById('ai-cap-btn');
+          const stopBtn = document.getElementById('ai-stopcam-btn');
+          const clrBtn = document.getElementById('ai-clear-btn');
           if (img) img.style.display = 'none';
+          if (ph) ph.style.display = 'none';
+          if (clrBtn) clrBtn.style.display = 'none';
           if (vid) {
             vid.srcObject = camStream;
             vid.style.display = 'block';
             await vid.play();
           }
-          const capBtn = document.getElementById('ai-cap-btn');
           if (capBtn) capBtn.style.display = 'inline-block';
+          if (stopBtn) stopBtn.style.display = 'inline-block';
         } catch (e) {
-          alert('Camera permission denied or unavailable on this device. You can still upload a photo or use the sample buttons!');
+          alert('Camera permission denied or unavailable on this device. Please upload an image file instead.');
         }
+      },
+      stopCamera: () => {
+        stopCam();
+        const vid = document.getElementById('ai-cam-vid');
+        const ph = document.getElementById('ai-empty-ph');
+        const capBtn = document.getElementById('ai-cap-btn');
+        const stopBtn = document.getElementById('ai-stopcam-btn');
+        if (vid) vid.style.display = 'none';
+        if (capBtn) capBtn.style.display = 'none';
+        if (stopBtn) stopBtn.style.display = 'none';
+        if (ph) ph.style.display = 'flex';
       },
       captureCam: () => {
         const vid = document.getElementById('ai-cam-vid');
@@ -231,12 +267,32 @@
         stopCam();
         vid.style.display = 'none';
         const capBtn = document.getElementById('ai-cap-btn');
+        const stopBtn = document.getElementById('ai-stopcam-btn');
+        const clrBtn = document.getElementById('ai-clear-btn');
         if (capBtn) capBtn.style.display = 'none';
+        if (stopBtn) stopBtn.style.display = 'none';
+        if (clrBtn) clrBtn.style.display = 'inline-block';
         if (img) {
           img.style.display = 'block';
           img.onload = () => runClassification(img);
-          img.src = cv.toDataURL('image/jpeg', 0.9);
+          img.src = cv.toDataURL('image/jpeg', 0.92);
         }
+      },
+      resetScanner: () => {
+        stopCam();
+        const vid = document.getElementById('ai-cam-vid');
+        const img = document.getElementById('ai-preview-img');
+        const ph = document.getElementById('ai-empty-ph');
+        const clrBtn = document.getElementById('ai-clear-btn');
+        const capBtn = document.getElementById('ai-cap-btn');
+        const stopBtn = document.getElementById('ai-stopcam-btn');
+        if (vid) vid.style.display = 'none';
+        if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+        if (clrBtn) clrBtn.style.display = 'none';
+        if (capBtn) capBtn.style.display = 'none';
+        if (stopBtn) stopBtn.style.display = 'none';
+        if (ph) ph.style.display = 'flex';
+        showEmptyResult();
       },
       jump: (id) => {
         stopCam();
@@ -258,43 +314,39 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <div>
             <h2 style="margin:0;color:var(--ink);">🤖 AI Festival Object &amp; Heritage Scanner</h2>
-            <small style="color:var(--mut);">Powered by <b>TensorFlow.js + MobileNetV2 CNN</b> running live in your browser.</small>
+            <small style="color:var(--mut);">Powered by <b>TensorFlow.js + MobileNetV2 CNN</b> — upload or capture any image for live classification.</small>
           </div>
           <span id="ai-model-status" style="background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;border-radius:999px;padding:5px 12px;font-size:0.78rem;font-weight:800;">⏳ Loading MobileNetV2 CNN...</span>
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start;">
           <div style="background:#ffffff;border:2px solid #d97706;border-radius:18px;padding:14px;box-shadow:0 8px 22px rgba(146,64,14,0.1);">
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px;">
-              <label style="background:#b45309;color:#ffffff;border-radius:999px;padding:7px 14px;font-weight:800;font-size:0.82rem;cursor:pointer;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px;">
+              <label style="background:#b45309;color:#ffffff;border-radius:999px;padding:8px 16px;font-weight:800;font-size:0.84rem;cursor:pointer;">
                 📁 Upload Photo <input type="file" accept="image/*" onchange="window._aiScan.onFile(this)" style="display:none;">
               </label>
-              <button type="button" onclick="window._aiScan.startCam()" style="background:#1e1b4b;color:#ffffff;border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:0.82rem;cursor:pointer;">📷 Live Webcam</button>
-              <button type="button" id="ai-cap-btn" onclick="window._aiScan.captureCam()" style="display:none;background:#16a34a;color:#ffffff;border:none;border-radius:999px;padding:7px 14px;font-weight:800;font-size:0.82rem;cursor:pointer;">📸 Capture &amp; Scan</button>
+              <button type="button" onclick="window._aiScan.startCam()" style="background:#1e1b4b;color:#ffffff;border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:0.84rem;cursor:pointer;">📷 Open Camera</button>
+              <button type="button" id="ai-cap-btn" onclick="window._aiScan.captureCam()" style="display:none;background:#16a34a;color:#ffffff;border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:0.84rem;cursor:pointer;">📸 Capture &amp; Identify</button>
+              <button type="button" id="ai-stopcam-btn" onclick="window._aiScan.stopCamera()" style="display:none;background:#dc2626;color:#ffffff;border:none;border-radius:999px;padding:8px 14px;font-weight:800;font-size:0.82rem;cursor:pointer;">⏹ Stop</button>
+              <button type="button" id="ai-clear-btn" onclick="window._aiScan.resetScanner()" style="display:none;background:#fffbeb;color:#78350f;border:1.5px solid #d97706;border-radius:999px;padding:7px 14px;font-weight:800;font-size:0.82rem;cursor:pointer;">🔄 Clear</button>
             </div>
 
-            <div style="width:100%;min-height:240px;background:#fffbeb;border:1.5px dashed #d97706;border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
-              <video id="ai-cam-vid" playsinline muted style="display:none;width:100%;max-height:270px;object-fit:cover;"></video>
-              <img id="ai-preview-img" src="photos/varamahalakshmi.jpg?v=3" alt="Scan Preview" style="width:100%;max-height:270px;object-fit:contain;display:block;">
-            </div>
-
-            <div style="margin-top:10px;">
-              <div style="font-size:0.76rem;font-weight:800;color:#78350f;margin-bottom:6px;">⚡ Instant Demo Samples (1-Click CNN Test):</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" onclick="window._aiScan.testSample('photos/varamahalakshmi.jpg?v=3')" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:0.74rem;font-weight:800;cursor:pointer;">🪷 Kalasha &amp; Flowers</button>
-                <button type="button" onclick="window._aiScan.testSample('photos/hampi.jpg?v=3')" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:0.74rem;font-weight:800;cursor:pointer;">🛕 Temple Chariot</button>
-                <button type="button" onclick="window._aiScan.testSample('photos/makarsankranti_ka.jpg?v=3')" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:0.74rem;font-weight:800;cursor:pointer;">🍽️ Festive Prasad</button>
-                <button type="button" onclick="window._aiScan.testSample('photos/gowrihabba_2.jpg?v=3')" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:999px;padding:4px 10px;font-size:0.74rem;font-weight:800;cursor:pointer;">🪔 Mangala Aarati</button>
+            <div ondragover="event.preventDefault()" ondrop="window._aiScan.onDrop(event)" style="width:100%;min-height:260px;background:#fffbeb;border:2px dashed #d97706;border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+              <div id="ai-empty-ph" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#78350f;">
+                <div style="font-size:2.6rem;">📷</div>
+                <div style="font-weight:800;font-size:0.95rem;color:#451a03;margin-top:6px;">No Image Selected</div>
+                <div style="font-size:0.8rem;margin-top:4px;">Drag &amp; drop a photo here, click <b>Upload Photo</b>, or use <b>Open Camera</b>.</div>
               </div>
+              <video id="ai-cam-vid" playsinline muted style="display:none;width:100%;max-height:280px;object-fit:cover;"></video>
+              <img id="ai-preview-img" alt="Uploaded or captured preview" style="display:none;width:100%;max-height:280px;object-fit:contain;">
             </div>
           </div>
 
-          <div id="ai-results-box" style="background:#ffffff;border:2px solid #d97706;border-radius:18px;padding:16px;box-shadow:0 8px 22px rgba(146,64,14,0.1);min-height:240px;">
-            <div style="text-align:center;padding:24px 10px;">
+          <div id="ai-results-box" style="background:#ffffff;border:2px solid #d97706;border-radius:18px;padding:16px;box-shadow:0 8px 22px rgba(146,64,14,0.1);min-height:260px;">
+            <div style="text-align:center;padding:36px 14px;color:#78350f;">
               <div style="font-size:2.4rem;">🧠</div>
-              <h3 style="margin:6px 0;color:#451a03;">Ready to Classify Cultural Objects</h3>
-              <p style="margin:0 0 12px;font-size:0.86rem;color:#78350f;">Upload any photo, use your webcam, or click one of the demo sample buttons to run the MobileNetV2 Convolutional Neural Network!</p>
-              <button type="button" onclick="window._aiScan.testSample('photos/varamahalakshmi.jpg?v=3')" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#1c1917;border:none;border-radius:999px;padding:8px 18px;font-weight:900;font-size:0.84rem;cursor:pointer;">▶ Scan Preview Image Now</button>
+              <h3 style="margin:8px 0 4px;color:#451a03;">Awaiting Image Input</h3>
+              <p style="margin:0;font-size:0.86rem;line-height:1.5;">Upload any photo or capture a live frame from your camera. MobileNetV2 will classify the image in real time and display the Top-3 predictions.</p>
             </div>
           </div>
         </div>
