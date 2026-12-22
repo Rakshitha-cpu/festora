@@ -798,7 +798,7 @@
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.slotItemId;
         if (window._home3dSelected) {
-          if (window._home3dSelected === hitId) {
+          if (window._home3dSelected === hitId && store.owned.includes(hitId)) {
             placeItem(festId, hitId);
           } else {
             setFeedback('That belongs in a different spot! Tap the glowing spot for the selected item.', false);
@@ -806,7 +806,7 @@
         } else {
           // Direct tap on ghost slot selects or places if already owned
           if (store.owned.includes(hitId)) placeItem(festId, hitId);
-          else buyAndPlaceItem(festId, hitId);
+          else { const hitItem = data.items.find(x => x.id === hitId); setFeedback('🔒 Buy "' + (hitItem ? hitItem.name : 'this item') + '" in the Shop below first using your earned coins!', false); }
         }
       }
     };
@@ -1008,6 +1008,11 @@
       saveState();
       const cEl = document.getElementById('coins');
       if (cEl) cEl.textContent = '🪙 ' + S.coins + ' Festora Coins';
+      window._home3dSelected = itemId;
+      playChime(523.25);
+      updateShopUI(fid);
+      setFeedback('🛍️ Bought "' + item.name + '"! Now tap it again (or tap its glowing 3D spot) to decorate!', true);
+      return;
     }
     placeItem(fid, itemId);
   }
@@ -1070,7 +1075,7 @@
       const sel = window._home3dSelected === it.id;
       return `<button type="button" ${placed ? 'disabled' : ''} onclick="window.Home3D._onShopClick('${fid}','${it.id}')" style="text-align:left;padding:10px 12px;border-radius:12px;background:${placed ? '#10b98122' : (sel ? '#f59e0b33' : '#261e16')};border:1.5px solid ${placed ? '#10b981' : (sel ? '#fbbf24' : '#ffffff22')};color:#fff;cursor:${placed ? 'default' : 'pointer'};min-width:170px;flex:1 1 170px;">
         <div style="font-weight:700;font-size:0.88rem;">${placed ? '✅ ' : (({idol:((window.G$&&window.G$[fid]&&window.G$[fid].e)||'🛕'),lamp:'🪔',rangoli:'🌸',kalash:'🏺',feast:'🍽️',toran:'🌿',lantern:'🏮',pot:'🍲',tree:'🎄',bonfire:'🔥',drum:'🥁',swing:'🎠'})[it.shape]||'✨') + ' '}${it.name}</div>
-        <div style="font-size:0.78rem;color:#fbbf24;margin-top:3px;">${placed ? 'Placed in 3D room' : (owned ? 'Tap to place' : '🪙 ' + it.price + ' coins · Buy & Place')}</div>
+        <div style="font-size:0.78rem;color:${placed ? '#34d399' : (owned ? '#86efac' : '#fbbf24')};margin-top:3px;">${placed ? 'Decorated in 3D Home' : (owned ? '✨ Owned · Tap to Decorate 3D Home' : '🪙 ' + it.price + ' coins · Step 1: Buy in Shop')}</div>
       </button>`;
     }).join('');
   }
@@ -1096,7 +1101,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <div>
             <h2 style="margin:0;">${g.e} ${g.name} · ${data.arch.roomType} (3D)</h2>
-            <small style="color:var(--mut);">Drag or use 3D controls (Left/Right, Stop/Move, Zoom) · Tap glowing spots or Shop buttons to decorate</small>
+            <small style="color:var(--mut);">Step 1: Earn coins &amp; Buy items in Shop below · Step 2: Tap owned items or glowing 3D spots to decorate!</small>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
             <span id="h3d-prog" style="background:#f59e0b;color:#18181b;font-weight:800;padding:6px 14px;border-radius:16px;font-size:0.86rem;">Decorated ${store.placed.length}/8</span>
